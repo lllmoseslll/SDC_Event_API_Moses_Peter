@@ -1,0 +1,9 @@
+services:
+  db:
+    image: postgres:15
+    environment:
+      POSTGRES_USER: sdc
+      POSTGRES_PASSWORD: sdc
+      POSTGRES_DB: sdc_events
+    ports:
+      - "5432:5432"
