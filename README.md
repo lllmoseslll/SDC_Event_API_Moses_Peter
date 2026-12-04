@@ -1,28 +1,81 @@
 # SDC Events API
 
-[![CI](https://github.com/lllmoseslll/SDC_Event_API_mp-/actions/workflows/ci.yml/badge.svg)](https://github.com/lllmoseslll/SDC_Event_API_mp-/actions/workflows/ci.yml)
+[![CI](https://github.com/lllmoseslll/SDC_Event_API_Moses_Peter/actions/workflows/ci.yml/badge.svg)](https://github.com/lllmoseslll/SDC_Event_API_Moses_Peter/actions/workflows/ci.yml)
 
-REST API for managing sports events and results. Built with FastAPI + PostgreSQL.
+A REST API for managing sports events and their results, built with FastAPI and PostgreSQL. It enforces a one-way event lifecycle (`scheduled` to `live` to `completed`, or `cancelled`) and records one result per completed event.
 
-## Quick Start
+Designed and built by [Moses Peter](https://mosespeter.com).
+
+## Features
+
+- Create events (name, sport, venue, start time) and list them, filtered by sport, status and date range.
+- Status changes follow fixed rules; invalid moves return `400`.
+- One result per event, only once the event is `completed`; a second result returns `409`.
+- Timezone-safe: `start_time` must carry an explicit offset and is stored in UTC.
+- Interactive API docs (Swagger UI) at `/docs`; health check that reports database connectivity.
+- 12 pytest tests, run in GitHub Actions on every push and pull request.
+
+## Tech stack
+
+Python 3.11, FastAPI, SQLAlchemy, PostgreSQL (psycopg2), Uvicorn, pytest and httpx. Docker Compose runs the database.
+
+## Run it locally
 
 ```bash
-# 1. Start the database
+# 1. Start PostgreSQL (user, password and database are all set in docker-compose.yml)
 docker compose up -d
 
-# 2. Set up Python environment
+# 2. Create a virtual environment and install dependencies
 python -m venv venv
-source venv/bin/activate   # Windows: venv\Scripts\activate
+source venv/bin/activate        # Windows: venv\Scripts\activate
 pip install -r requirements.txt
 
-# 3. Configure environment
-cp .env.example .env
+# 3. Point the app at the database
+echo 'DATABASE_URL=postgresql://sdc:sdc@localhost:5432/sdc_events' > .env
 
-# 4. Run the server
-  uvicorn main:app --reload --host 0.0.0.0 --port 8000
+# 4. Start the server
+uvicorn main:app --reload --host 0.0.0.0 --port 8000
 ```
 
-API explorer available at: **http://localhost:8000/docs**
+The API is at http://localhost:8000 and the interactive docs at **http://localhost:8000/docs**. Tables are created on startup.
+
+`DATABASE_URL` is the only setting; it is read from the environment or a `.env` file.
+
+## Tests
+
+```bash
+pip install -r requirements-dev.txt
+DATABASE_URL=sqlite:///./test.db pytest tests/ -v      # PowerShell: $env:DATABASE_URL="sqlite:///./test.db"; pytest tests/ -v
+```
+
+The tests override the database with in-memory SQLite, so no PostgreSQL is needed. `DATABASE_URL` still has to be set because the app reads it on import. CI (`.github/workflows/ci.yml`) does the same on Python 3.11.
+
+## Endpoints
+
+All event routes are under `/api/v1`.
+
+| Method | Path | Description |
+|--------|------|-------------|
+| POST | /api/v1/events | Create an event |
+| GET | /api/v1/events | List events; filter by `sport`, `status`, `date_from`, `date_to` |
+| GET | /api/v1/events/{id} | Get one event |
+| PATCH | /api/v1/events/{id}/status | Update status (enforces valid transitions) |
+| POST | /api/v1/events/{id}/result | Record result (completed events only) |
+| GET | /health | Health check and DB connectivity |
+
+## Project structure
+
+```
+main.py              FastAPI app, creates tables, mounts routers
+app/
+  database.py        engine, session, DATABASE_URL
+  models/            Event and Result (SQLAlchemy)
+  schemas/           request and response models (Pydantic)
+  routes/            events.py, health.py
+tests/               conftest.py (in-memory SQLite) and test_events.py
+docker-compose.yml   PostgreSQL 15
+.github/workflows/   CI: pytest on Python 3.11
+```
 
 ---
 
@@ -82,16 +135,3 @@ FastAPI already handles request validation and returns a 422 Unprocessable Entit
 The idea is simple: if the timezone isn’t provided, the API won’t guess it the client has to be explicit since it’s the one that knows the correct context.
 
 All responses return start_time in UTC. If a local time is needed for display, that’s handled on the client side.
-
----
-
-## Endpoints
-
-| Method | Path | Description |
-|--------|------|-------------|
-| POST | /events | Create an event |
-| GET | /events | List events — filter by sport, status, date range |
-| GET | /events/{id} | Get one event |
-| PATCH | /events/{id}/status | Update status (enforces valid transitions) |
-| POST | /events/{id}/result | Record result (completed events only) |
-| GET | /health | Health check + DB connectivity |
